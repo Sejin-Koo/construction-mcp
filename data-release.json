@@ -1,5 +1,5 @@
 {"tag": "data", "note": "데이터는 릴리스 첨부파일에 있다. scripts/release-data.mjs 참조", "files": {
-  "data/corp_name_index.json.gz": {"repo":"Sejin-Koo/public-data-portal-mcp","tag":"data","asset":"corp_name_index.json.gz","sha256":"72edcba2aaf5d0ed1939e07eaf0da13a1a636f3eb793acc9aa612b2a40801d85","size":1784235},
+  "data/corp_name_index.json.gz": {"repo":"Sejin-Koo/public-data-portal-mcp","tag":"data","asset":"corp_name_index.json.gz","sha256":"b4c2f6dd3373cb805f3240c2df862af99f4c9476add0fcc9b1a0a07a928be70c","size":1784970},
   "data/housing_permits.json.gz": {"repo":"Sejin-Koo/construction-mcp","tag":"data","asset":"housing_permits.json.gz","sha256":"cabe1d0a8692265287ce7f4314fe9e93310b58b55f1063469b344836a6ed4c26","size":1564896},
   "data/kiscon_bizno_index.json.gz": {"repo":"Sejin-Koo/public-data-portal-mcp","tag":"data","asset":"kiscon_bizno_index.json.gz","sha256":"f7c80f0be41b2f7739f05c3920e724bc3f13251e7d162b106d7e307c839013e5","size":3913898}
 }}
