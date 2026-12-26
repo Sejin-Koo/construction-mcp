@@ -62,7 +62,7 @@ function mergeCookies(res) {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// 연결 단계 실패(fetch failed)만 재시도한다. HTTP 4xx/5xx는 그대로 던진다 —
+// 연결 단계 실패(fetch failed)와 본문을 받다 끊긴 것(terminated)만 재시도한다. HTTP 4xx/5xx는 그대로 던진다 —
 // 재시도해도 같은 결과이고, 원인 판별을 흐리기만 한다.
 async function withRetry(label, fn, tries = 3) {
   let last;
@@ -89,8 +89,12 @@ async function get(url) {
   return res.text();
 }
 
-async function post(url, body, { binary = false } = {}) {
+// 2026-11-30 실패 원인: 두 번째 파일을 받다가 서버가 연결을 끊었는데(UND_ERR_SOCKET, other side closed)
+// GET에만 재시도가 있고 POST에는 없었다. 본문을 받는 중에 끊기는 것까지 잡으려고 본문 읽기도 재시도 안에 둔다.
+const post = (url, body, opt) => withRetry("POST", () => postOnce(url, body, opt), 5);
+async function postOnce(url, body, { binary = false } = {}) {
   const res = await fetch(url, {
+    signal: AbortSignal.timeout(180000),
     method: "POST",
     headers: {
       "User-Agent": UA,
@@ -192,6 +196,10 @@ function main() {
       console.log(`  ${w.key} → ${r.라벨} (${r.fileId}, 기준월 ${r.기준월})`);
     }
     const 기준월 = picks["기본개요"].기준월;
+    // 매월 20일에 지난달분이 올라온다. 25일 뒤에도 지난달분이 없으면 실패로 끝내 다음 평일에 다시 본다.
+    const k = new Date(Date.now() + 9 * 3600 * 1000);
+    const 지난달 = new Date(Date.UTC(k.getUTCFullYear(), k.getUTCMonth() - 1, 1)).toISOString().slice(0, 7).replace("-", "");
+    const 늦음 = k.getUTCDate() >= 25 && String(기준월) < 지난달;
 
     // 기존 스냅샷과 같은 달이면 받지 않는다.
     if (existsSync(OUT)) {
@@ -199,10 +207,12 @@ function main() {
         const prev = JSON.parse(gunzipSync(readFileSync(OUT)).toString("utf-8"));
         if (prev.기준월 === 기준월) {
           console.log(`기존 스냅샷과 같은 기준월(${기준월}) — 갱신 생략`);
+          if (늦음) throw new Error(`지난달(${지난달})분이 아직 올라오지 않았습니다`);
           return;
         }
         console.log(`기존 기준월 ${prev.기준월} → 새 기준월 ${기준월}`);
       } catch (e) {
+        if (/아직 올라오지/.test(e.message)) throw e;
         console.log("기존 스냅샷을 읽지 못해 새로 만듭니다:", e.message);
       }
     }

@@ -4,62 +4,52 @@ name: Refresh housing_permits
 # 이 선언이 없으면 push가 exit code 128로 실패한다.
 permissions:
   contents: write
+  actions: read
 
 on:
   schedule:
-    # 매주 일요일 23:00 KST (= 14:00 UTC). 스냅샷 갱신은 아래 "마지막 일요일 판정"을 통과한 주에만 실행된다.
-    # (Qdrant keep-alive 스텝은 2026-10-08 분리 때 public-data-portal-mcp의 qdrant-keepalive.yml로 남겼다.)
-    # cron에 day-of-month와 day-of-week를 함께 쓰면 OR 조건이 되어
-    # "25~31일 매일 OR 매주 일요일"이 되므로, 날짜 조건은 잡 안에서 판정한다.
-    - cron: "0 14 * * 0"
+    # 평일 02:20 KST(= 전날 17:20 UTC)에 확인 — 매월 25일(주말이면 다음 평일) 수집, 실패하면 다음 평일에 다시
+    # (scripts/schedule-gate.mjs). 건축HUB는 지난달분을 매월 20일에 올린다.
+    - cron: "20 17 * * 0-4"
   workflow_dispatch: {}
 
 jobs:
+  gate:
+    runs-on: ubuntu-latest
+    outputs:
+      go: ${{ steps.g.outputs.go }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: scripts
+      - id: g
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/schedule-gate.mjs monthly:25
+
   refresh:
+    needs: gate
+    if: needs.gate.outputs.go == 'true'
     runs-on: ubuntu-latest
     steps:
-      - name: Check last Sunday of month
-        id: gate
-        run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            echo "run=true" >> "$GITHUB_OUTPUT"
-            echo "manual run - gate skipped"
-            exit 0
-          fi
-          TODAY_M=$(TZ=Asia/Seoul date +%m)
-          NEXT_M=$(TZ=Asia/Seoul date -d "+7 days" +%m)
-          if [ "$TODAY_M" != "$NEXT_M" ]; then
-            echo "run=true" >> "$GITHUB_OUTPUT"
-            echo "last Sunday of month - proceed"
-          else
-            echo "run=false" >> "$GITHUB_OUTPUT"
-            echo "not the last Sunday - skip"
-          fi
-
       - name: Checkout
-        if: steps.gate.outputs.run == 'true'
         uses: actions/checkout@v7
 
       - name: Setup Node.js
-        if: steps.gate.outputs.run == 'true'
         uses: actions/setup-node@v7
         with:
           node-version: "24"
 
       - name: 데이터 받기(릴리스 첨부파일)
-        if: steps.gate.outputs.run == 'true'
         run: node scripts/release-data.mjs fetch
 
       - name: Install dependencies
-        if: steps.gate.outputs.run == 'true'
         run: npm install --omit=dev --no-save adm-zip
 
       - name: Refresh housing_permits snapshot
-        if: steps.gate.outputs.run == 'true'
         run: node scripts/refresh-housing-permits.mjs
 
       - name: 릴리스에 올리고 가리킴 커밋
-        if: steps.gate.outputs.run == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
